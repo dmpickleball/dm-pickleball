@@ -30,3 +30,21 @@ test('authorized session gets only separately configured Asia itinerary and albu
  const out=await invoke('asia-logout',{method:'POST',cookie});assert.match(out.headers['Set-Cookie'],/Max-Age=0/);
 });
 test('fails closed when no new session signing secret',async()=>{const old=process.env.ASIA_2027_SESSION_SECRET;delete process.env.ASIA_2027_SESSION_SECRET;try{assert.equal((await invoke('asia-itinerary')).code,503)}finally{process.env.ASIA_2027_SESSION_SECRET=old}});
+
+test('family login requires its own password and does not authorize private itinerary',async()=>{
+ const {scryptSync}=await import('node:crypto');
+ const salt='a'.repeat(32);process.env.ASIA_2027_FAMILY_PASSWORD_HASH=salt+':'+scryptSync('fixture-family-password',salt,32).toString('hex');
+ process.env.ASIA_2027_ITINERARY=JSON.stringify({days:[{secret:'private-hotel-name'}],phases:[{id:'fixture',city:'Test city',icon:'X',label:'Test dates',start:'2027-01-01T00:00:00Z',end:'2027-01-15T00:00:00Z',tz:'UTC',secret:'private-flight'}]});
+ try{
+  assert.equal((await invoke('asia-family-progress')).code,401);
+  assert.equal((await invoke('asia-family-photos')).code,401);
+  assert.equal((await invoke('asia-family-auth',{method:'POST',body:{password:'wrong'}})).code,401);
+  const valid=await invoke('asia-family-auth',{method:'POST',body:{password:'fixture-family-password'},origin:'https://dmpickleball.com'});
+  assert.equal(valid.code,200);const familyCookie=valid.headers['Set-Cookie'].split(';')[0];
+  assert.match(familyCookie,/^__Host-asia2027family=/);
+  assert.equal((await invoke('asia-itinerary',{cookie:familyCookie})).code,401);
+  const route=await invoke('asia-family-progress',{cookie:familyCookie});assert.equal(route.code,200);assert.equal(route.data.progress.route[0].city,'Test city');assert.ok(!JSON.stringify(route.data).includes('private-'));assert.ok(!JSON.stringify(route.data).includes('2027-01'));
+  assert.equal((await invoke('asia-family-photos',{cookie:familyCookie})).data.configured,false);
+  const out=await invoke('asia-family-logout',{method:'POST',cookie:familyCookie});assert.match(out.headers['Set-Cookie'],/Max-Age=0/);
+ }finally{delete process.env.ASIA_2027_FAMILY_PASSWORD_HASH;}
+});
