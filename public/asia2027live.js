@@ -18,7 +18,7 @@ function renderProgress() {
   updateClock();
 }
 function updateClock(){if(!progress)return;try{$('clock-time').textContent=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:progress.tz}).format(Date.now());$('clock-city').textContent=progress.city;}catch{}}
-async function updateProgress(){const data=await api('progress');progress=data.progress;renderProgress();}
+async function updateProgress(){const data=await api('progress');progress=data.progress;renderProgress();await loadCheckin();}
 async function showTracker(){await updateProgress();$('auth-screen').style.display='none';$('schedule-wrap').style.display='block';$('signout-bar').style.display='flex';await loadPhotos();setInterval(updateClock,30000);setInterval(()=>updateProgress().catch(()=>{}),300000);}
 $('family-login').addEventListener('submit',async e=>{e.preventDefault();const password=$('family-password').value;$('family-password').value='';$('auth-loading').style.display='block';$('auth-error').style.display='none';const b=e.currentTarget.querySelector('button');b.disabled=true;try{await api('auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});await showTracker();}catch(err){showError(err.message);}finally{b.disabled=false;$('auth-loading').style.display='none';}});
 function fmtDate(date){const d=new Date(date);return Number.isNaN(+d)?'Unknown date':new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(d);}
@@ -32,3 +32,6 @@ $('signout-btn').onclick=async()=>{try{await api('logout',{method:'POST'});locat
 try{document.body.classList.toggle('dark',localStorage.getItem('asia2027-theme')!=='light');}catch{}
 $('theme').onclick=()=>{document.body.classList.toggle('dark');try{localStorage.setItem('asia2027-theme',document.body.classList.contains('dark')?'dark':'light');}catch{}};
 window.addEventListener('load',async()=>{try{await showTracker();}catch(e){if(e.status!==401)showError(e.message);}});
+
+async function loadCheckin(){const b=$('refresh-location');b.disabled=true;try{const d=await api('location');const p=d.location;$('checkin-city').textContent=p?.city||'Waiting for a location update';$('checkin-time').textContent=d.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'David or Amanda can update from their private itinerary.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');}catch(e){$('checkin-time').textContent=e.message;}finally{b.disabled=false;}}
+$('refresh-location').onclick=loadCheckin;
