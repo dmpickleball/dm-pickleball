@@ -18,11 +18,11 @@ export default async function handler(req, res) {
   // Handle it before the existing CORS/public location routes.
   const travelAction = req.query?.action;
   if (typeof travelAction === 'string' && travelAction.startsWith('asia-')) {
-    const [{ handleAsiaTrip }, { google }] = await Promise.all([
-      import('../lib/asia-trip.mjs'), import('googleapis')
+    const [{ handleAsiaTrip }, { google }, { locationStore }] = await Promise.all([
+      import('../lib/asia-trip.mjs'), import('googleapis'), import('../lib/asia-location.mjs')
     ]);
     const allowed = (process.env.ASIA_2027_ALLOWED_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    return handleAsiaTrip(req, res, travelAction, allowed, new google.auth.OAuth2());
+    return handleAsiaTrip(req, res, travelAction, allowed, new google.auth.OAuth2(), locationStore(supabase));
   }
 
   res.setHeader('Access-Control-Allow-Origin', '*');
