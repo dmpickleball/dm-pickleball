@@ -20,8 +20,10 @@ function updateClock(){
  $('progress-fill').style.width=pct+'%';$('progress-pin').style.left=pct+'%';$('trip-progress').setAttribute('aria-valuenow',String(pct));
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:active.tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now));
  const localDate=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');
- const day=trip.days.find(d=>d.date===localDate);
- $('trip-day-label').textContent=before?'START · '+trip.days.length+' travel days':after?'COMPLETE · '+trip.days.length+' travel days':'DAY '+(day?.day||Math.min(trip.days.length,Math.floor((now-first)/86400000)+1))+' OF '+trip.days.length;
+ const serial=(n,tz)=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(n);const nums=['year','month','day'].map(k=>Number(parts.find(p=>p.type===k)?.value));return Date.UTC(nums[0], nums[1]-1, nums[2])/86400000;};
+ const firstDay=serial(first,trip.phases[0].tz),home=trip.phases.at(-1),lastDay=serial(home.id==='home'?Date.parse(home.start):last-1,home.tz),totalDays=Math.max(1,lastDay-firstDay+1);
+ const dayNumber=Math.min(totalDays,Math.max(1,serial(now,active.tz)-firstDay+1));
+ $('trip-day-label').textContent=before?'START · '+totalDays+' travel days':after?'COMPLETE · '+totalDays+' travel days':'DAY '+dayNumber+' OF '+totalDays;
  for(const a of $('stations').children){const current=!before&&!after&&a.dataset.phase===active.id;a.classList.toggle('active',current);const badge=a.querySelector('.station-now');if(badge)badge.hidden=!current;const sec=$('phase-'+a.dataset.phase);if(sec)sec.dataset.current=String(current);}
  for(const card of document.querySelectorAll('.trip-day')){const current=!before&&!after&&card.id==='day-'+localDate;card.classList.toggle('current-day',current);const badge=card.querySelector('.day-current-badge');if(badge)badge.hidden=!current;}
  if(!before&&!after&&lastActivePhase!==active.id){const selected=$('stations').querySelector('.active');if(selected){const nav=$('stations');nav.scrollTo({left:selected.offsetLeft-nav.offsetLeft-(nav.clientWidth-selected.clientWidth)/2,behavior:'smooth'});}}

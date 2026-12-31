@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {scryptSync} from 'node:crypto';
 import {discussionStore,encryptComment,decryptComment,validateComment} from '../lib/asia-discussion.mjs';
-import {handleAsiaTrip,familyProgress} from '../lib/asia-trip.mjs';
+import {handleAsiaTrip,familyProgress,tripDayCounter} from '../lib/asia-trip.mjs';
 process.env.ASIA_2027_SESSION_SECRET='fixture-secret-long-enough-discussion';
 test('encrypted discussion rows cannot expose comments or touch Italy cache',async()=>{
  const rows=new Map([['italy2026',{id:'italy2026',photos:[{public:'Italy fixture'}]}]]);
@@ -49,5 +49,12 @@ test('family trip progress provides scheduled day and correct phase without priv
  const schedule={phases:[{id:'start',city:'San Francisco',icon:'✈️',label:'Departure',start:'2027-01-02T07:50:00Z',end:'2027-01-03T02:15:00Z',tz:'America/Los_Angeles'},{id:'vietnam',city:'Ho Chi Minh City',icon:'🇻🇳',label:'Vietnam',start:'2027-01-03T02:15:00Z',end:'2027-01-07T00:00:00Z',tz:'Asia/Ho_Chi_Minh'}],days:[{date:'2027-01-01',day:1,secret:'hotel fixture'},{date:'2027-01-02',day:2},{date:'2027-01-03',day:3},{date:'2027-01-04',day:4}]};
  const pre=familyProgress(schedule,Date.parse('2027-01-01T20:00:00Z'));assert.equal(pre.day,0);assert.equal(pre.progress,0);
  const during=familyProgress(schedule,Date.parse('2027-01-03T17:30:00Z'));assert.equal(during.day,4);assert.equal(during.route[1].stage,'current');assert.ok(during.progress>0);assert.ok(!JSON.stringify(during).includes('hotel fixture'));
- const post=familyProgress(schedule,Date.parse('2027-01-08T00:00:00Z'));assert.equal(post.day,4);assert.equal(post.progress,100);
+ const post=familyProgress(schedule,Date.parse('2027-01-08T00:00:00Z'));assert.equal(post.day,7);assert.equal(post.progress,100);
+});
+
+test('trip day counter uses the actual return day and excludes prep or duplicate itinerary cards',()=>{
+ const phases=[{id:'depart',start:'2027-01-02T07:50:00Z',end:'2027-01-03T02:15:00Z',tz:'America/Los_Angeles'},{id:'vietnam',start:'2027-01-03T02:15:00Z',end:'2027-01-13T04:00:00Z',tz:'Asia/Ho_Chi_Minh'},{id:'home',start:'2027-01-13T22:30:00Z',end:'2027-01-15T08:00:00Z',tz:'America/Los_Angeles'}];
+ assert.deepEqual(tripDayCounter(phases,Date.parse('2026-12-30T20:00:00Z')),{day:0,totalDays:13});
+ assert.deepEqual(tripDayCounter(phases,Date.parse('2027-01-03T17:30:00Z')),{day:4,totalDays:13});
+ assert.deepEqual(tripDayCounter(phases,Date.parse('2027-01-14T02:00:00Z')),{day:13,totalDays:13});
 });
