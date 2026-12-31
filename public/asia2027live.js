@@ -10,7 +10,7 @@ function renderProgress() {
   $('trip-title').textContent='Follow our Asia adventure';$('trip-subtitle').textContent='Vietnam · Japan · South Korea · Travel updates for family and friends';
   $('trip-now').textContent=progress.status==='Upcoming'?'Countdown · '+progress.daysUntil+' days to go':progress.status==='Home'?'Welcome home!':'Scheduled destination · '+progress.city;
   $('countdown').textContent=progress.status==='Upcoming'?progress.daysUntil+' days to go':progress.city;
-  $('progress-fill').style.width=progress.progress+'%';$('progress-pin').style.left=progress.progress+'%';$('trip-progress').setAttribute('aria-valuenow',String(progress.progress));
+  window.AsiaTimeline?.render(progress.route);window.AsiaTimeline?.update(progress.progress,progress.route.find(p=>p.stage==='current')?.id,progress.route.filter(p=>p.stage==='complete').map(p=>p.id));
   $('trip-day-label').textContent=progress.status==='Upcoming'?'START · '+progress.totalDays+' travel days':progress.status==='Home'?'COMPLETE · '+progress.totalDays+' travel days':'DAY '+progress.day+' OF '+progress.totalDays;
   for(const p of progress.route){const scene=({vietnam:'vn',osaka:'jp',tokyo:'jp',korea:'kr'})[p.id];
    const a=el('a','station');a.href='#phase-'+p.id;if(scene)a.dataset.scene=scene;if(p.stage==='current')a.classList.add('active');a.dataset.phase=p.id;a.append(el('strong','',p.icon+' '+p.city),el('small','',p.label));if(p.stage==='current')a.append(el('span','station-now','📍 Scheduled now'));$('stations').append(a);
