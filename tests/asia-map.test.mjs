@@ -1,0 +1,26 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const src=readFileSync(new URL('../public/asia2027live.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../public/asia2027live.html',import.meta.url),'utf8');
+test('embedded map remains hidden until approved family check-in, updates only when marker changes and clears cleanly',()=>{
+ const frame={hidden:true,attrs:{},getAttribute(n){return this.attrs[n]??null},removeAttribute(n){delete this.attrs[n]},set src(v){this.attrs.src=v;this.writes=(this.writes||0)+1}};
+ const context=vm.createContext({URLSearchParams,$:()=>frame});
+ vm.runInContext(src.slice(src.indexOf('function renderLocationMap(p)')),context);
+ assert.match(html,/<iframe id="location-map"[^>]*hidden><\/iframe>/);
+ assert.equal(frame.getAttribute('src'),null);
+ context.renderLocationMap({lat:35.68,lng:139.69});
+ assert.equal(frame.hidden,false);
+ const url=new URL(frame.attrs.src);
+ assert.equal(url.hostname,'www.openstreetmap.org');
+ assert.equal(url.searchParams.get('marker'),'35.68,139.69');
+ const [left,bottom,right,top]=url.searchParams.get('bbox').split(',').map(Number);
+ assert.ok(left<139.69&&right>139.69&&bottom<35.68&&top>35.68);
+ context.renderLocationMap({lat:35.68,lng:139.69});
+ assert.equal(frame.writes,1);
+ context.renderLocationMap({lat:37.57,lng:126.98});
+ assert.equal(frame.writes,2);assert.equal(new URL(frame.attrs.src).searchParams.get('marker'),'37.57,126.98');
+ context.renderLocationMap(null);assert.equal(frame.hidden,true);assert.equal(frame.getAttribute('src'),null);
+ context.renderLocationMap({lat:100,lng:0});assert.equal(frame.hidden,true);
+});
