@@ -28,7 +28,7 @@ window.addEventListener('load',async()=>{try{await loadTrip();}catch(e){if(e.sta
 
 // Location is opt-in per traveler/device and updates only on an itinerary opening.
 const CHECKIN_PREF='asia2027-auto-checkin';
-function renderCheckin(data){const p=data?.location;$('checkin-city').textContent=p?.city||'No location shared yet';$('checkin-time').textContent=data?.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'Share your approximate location on the family tracker.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');$('share-location').disabled=!!data?.closed;$('auto-checkin').disabled=!!data?.closed;}
+function renderCheckin(data){const p=data?.location;$('checkin-city').textContent=p?.city||'No location shared yet';$('checkin-time').textContent=data?.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'Share your approximate location on the family tracker.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');renderLocationMap(p);$('share-location').disabled=!!data?.closed;$('auto-checkin').disabled=!!data?.closed;}
 async function loadCheckin(){try{renderCheckin(await api('asia-location'));}catch(e){$('checkin-status').textContent=e.message;}}
 let checkinBusy=false;
 async function shareLocation(){
@@ -47,3 +47,43 @@ function initializeCheckin(){try{$('auto-checkin').checked=localStorage.getItem(
 $('share-location').onclick=shareLocation;
 $('auto-checkin').onchange=()=>{try{localStorage.setItem(CHECKIN_PREF,$('auto-checkin').checked?'yes':'no')}catch{};if($('auto-checkin').checked)shareLocation();};
 $('clear-location').onclick=async()=>{if(checkinBusy)return;try{$('auto-checkin').checked=false;localStorage.setItem(CHECKIN_PREF,'no');}catch{};try{await api('asia-location-clear',{method:'POST'});renderCheckin({location:null});$('checkin-status').textContent='Shared location cleared. Automatic updates are off on this device.';}catch(e){$('checkin-status').textContent=e.message;}};
+
+// Use the same publicly embedded Maps JavaScript client as the Italy tracker.
+const GOOGLE_MAPS_SCRIPT="https://maps.googleapis.com/maps/api/js?key=AIzaSyAplgT01JK_CZAPbcyVyn8muBnY-Z4KeRY";
+let sharedGoogleMap=null, sharedMarker=null, sharedCircle=null, mapsLoading=null, lastMapCoords='', mapGeneration=0;
+function loadGoogleMaps(){
+ if(window.google?.maps?.Map)return Promise.resolve(window.google.maps);
+ if(mapsLoading)return mapsLoading;
+ mapsLoading=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  const timeout=setTimeout(()=>reject(new Error('Map loading timed out')),15000);
+  const fail=()=>{clearTimeout(timeout);reject(new Error('Google Maps could not load'));};
+  window.gm_authFailure=()=>{fail();$('map-status').textContent='Google Maps is unavailable. Use Open in Google Maps below.';$('map-status').hidden=false;$('location-map').hidden=true;};
+  window.asiaGoogleMapReady=()=>{clearTimeout(timeout);window.google?.maps?.Map?resolve(window.google.maps):fail();};
+  script.async=true;script.onerror=fail;
+  script.src=GOOGLE_MAPS_SCRIPT+'&loading=async&callback=asiaGoogleMapReady&v=weekly';
+  document.head.append(script);
+ });
+ return mapsLoading;
+}
+async function renderLocationMap(p){
+ const frame=$('location-map'),status=$('map-status'), generation=++mapGeneration;
+ const lat=p?.lat,lng=p?.lng;
+ if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){
+  frame.hidden=true;status.hidden=true;sharedMarker?.setMap(null);sharedCircle?.setMap(null);lastMapCoords='';return;
+ }
+ const coords=lat+','+lng,pos={lat,lng};if(sharedGoogleMap&&coords===lastMapCoords&&!frame.hidden)return;
+ status.hidden=false;status.textContent='Loading Google Maps…';
+ try{
+  const maps=await loadGoogleMaps();if(generation!==mapGeneration)return;
+  frame.hidden=false;
+  if(!sharedGoogleMap){
+   sharedGoogleMap=new maps.Map(frame,{center:pos,zoom:12,mapTypeControl:false,streetViewControl:false,fullscreenControl:true,gestureHandling:'cooperative'});
+   sharedMarker=new maps.Marker({map:sharedGoogleMap,position:pos,title:'Last shared approximate location'});
+   sharedCircle=new maps.Circle({map:sharedGoogleMap,center:pos,radius:750,strokeColor:'#2563eb',strokeOpacity:.6,strokeWeight:1,fillColor:'#60a5fa',fillOpacity:.13,clickable:false});
+  }else{
+   sharedGoogleMap.setCenter(pos);sharedMarker.setPosition(pos);sharedMarker.setMap(sharedGoogleMap);sharedCircle.setCenter(pos);sharedCircle.setMap(sharedGoogleMap);
+  }
+  lastMapCoords=coords;status.hidden=true;
+ }catch{if(generation!==mapGeneration)return;frame.hidden=true;status.textContent='Google Maps is unavailable. Use Open in Google Maps below.';status.hidden=false;}
+}
