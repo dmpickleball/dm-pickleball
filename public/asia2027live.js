@@ -36,17 +36,42 @@ window.addEventListener('load',async()=>{try{await showTracker();}catch(e){if(e.
 async function loadCheckin(){const b=$('refresh-location');b.disabled=true;try{const d=await api('location');const p=d.location;$('checkin-city').textContent=p?.city||'Waiting for a location update';$('checkin-time').textContent=d.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'David or Amanda can update from their private itinerary.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');renderLocationMap(p);}catch(e){$('checkin-time').textContent=e.message;}finally{b.disabled=false;}}
 $('refresh-location').onclick=loadCheckin;
 
-// Load the map only after authorized family data is returned, never on login.
-function renderLocationMap(p){
- const frame=$('location-map');
- const lat=p?.lat,lng=p?.lng;
- if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){frame.hidden=true;frame.removeAttribute('src');return;}
- const lonSpan=Math.min(0.35,0.055/Math.max(0.2,Math.cos(lat*Math.PI/180)));
- const params=new URLSearchParams({
-  bbox:[Math.max(-180,lng-lonSpan),Math.max(-85,lat-0.045),Math.min(180,lng+lonSpan),Math.min(85,lat+0.045)].map(v=>v.toFixed(5)).join(','),
-  layer:'mapnik',marker:lat+','+lng
+// Use the same publicly embedded Maps JavaScript client as the Italy tracker.
+const GOOGLE_MAPS_SCRIPT="https://maps.googleapis.com/maps/api/js?key=AIzaSyAplgT01JK_CZAPbcyVyn8muBnY-Z4KeRY";
+let sharedGoogleMap=null, sharedMarker=null, sharedCircle=null, mapsLoading=null, lastMapCoords='', mapGeneration=0;
+function loadGoogleMaps(){
+ if(window.google?.maps?.Map)return Promise.resolve(window.google.maps);
+ if(mapsLoading)return mapsLoading;
+ mapsLoading=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  const timeout=setTimeout(()=>reject(new Error('Map loading timed out')),15000);
+  const fail=()=>{clearTimeout(timeout);reject(new Error('Google Maps could not load'));};
+  window.gm_authFailure=()=>{fail();$('map-status').textContent='Google Maps is unavailable. Use Open in Google Maps below.';$('map-status').hidden=false;$('location-map').hidden=true;};
+  window.asiaGoogleMapReady=()=>{clearTimeout(timeout);window.google?.maps?.Map?resolve(window.google.maps):fail();};
+  script.async=true;script.onerror=fail;
+  script.src=GOOGLE_MAPS_SCRIPT+'&loading=async&callback=asiaGoogleMapReady&v=weekly';
+  document.head.append(script);
  });
- const url='https://www.openstreetmap.org/export/embed.html?'+params;
- if(frame.getAttribute('src')!==url)frame.src=url;
- frame.hidden=false;
+ return mapsLoading;
+}
+async function renderLocationMap(p){
+ const frame=$('location-map'),status=$('map-status'), generation=++mapGeneration;
+ const lat=p?.lat,lng=p?.lng;
+ if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){
+  frame.hidden=true;status.hidden=true;sharedMarker?.setMap(null);sharedCircle?.setMap(null);lastMapCoords='';return;
+ }
+ const coords=lat+','+lng,pos={lat,lng};if(sharedGoogleMap&&coords===lastMapCoords&&!frame.hidden)return;
+ status.hidden=false;status.textContent='Loading Google Maps…';
+ try{
+  const maps=await loadGoogleMaps();if(generation!==mapGeneration)return;
+  frame.hidden=false;
+  if(!sharedGoogleMap){
+   sharedGoogleMap=new maps.Map(frame,{center:pos,zoom:12,mapTypeControl:false,streetViewControl:false,fullscreenControl:true,gestureHandling:'cooperative'});
+   sharedMarker=new maps.Marker({map:sharedGoogleMap,position:pos,title:'Last shared approximate location'});
+   sharedCircle=new maps.Circle({map:sharedGoogleMap,center:pos,radius:750,strokeColor:'#2563eb',strokeOpacity:.6,strokeWeight:1,fillColor:'#60a5fa',fillOpacity:.13,clickable:false});
+  }else{
+   sharedGoogleMap.setCenter(pos);sharedMarker.setPosition(pos);sharedMarker.setMap(sharedGoogleMap);sharedCircle.setCenter(pos);sharedCircle.setMap(sharedGoogleMap);
+  }
+  lastMapCoords=coords;status.hidden=true;
+ }catch{if(generation!==mapGeneration)return;frame.hidden=true;status.textContent='Google Maps is unavailable. Use Open in Google Maps below.';status.hidden=false;}
 }
