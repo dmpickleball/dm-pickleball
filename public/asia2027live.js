@@ -33,5 +33,20 @@ try{document.body.classList.toggle('dark',localStorage.getItem('asia2027-theme')
 $('theme').onclick=()=>{document.body.classList.toggle('dark');try{localStorage.setItem('asia2027-theme',document.body.classList.contains('dark')?'dark':'light');}catch{}};
 window.addEventListener('load',async()=>{try{await showTracker();}catch(e){if(e.status!==401)showError(e.message);}});
 
-async function loadCheckin(){const b=$('refresh-location');b.disabled=true;try{const d=await api('location');const p=d.location;$('checkin-city').textContent=p?.city||'Waiting for a location update';$('checkin-time').textContent=d.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'David or Amanda can update from their private itinerary.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');}catch(e){$('checkin-time').textContent=e.message;}finally{b.disabled=false;}}
+async function loadCheckin(){const b=$('refresh-location');b.disabled=true;try{const d=await api('location');const p=d.location;$('checkin-city').textContent=p?.city||'Waiting for a location update';$('checkin-time').textContent=d.closed?'Location sharing has ended.':p?'Last updated '+new Date(p.updated_at).toLocaleString():'David or Amanda can update from their private itinerary.';const link=$('checkin-map');link.hidden=!p;if(p)link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.lat+','+p.lng);else link.removeAttribute('href');renderLocationMap(p);}catch(e){$('checkin-time').textContent=e.message;}finally{b.disabled=false;}}
 $('refresh-location').onclick=loadCheckin;
+
+// Load the map only after authorized family data is returned, never on login.
+function renderLocationMap(p){
+ const frame=$('location-map');
+ const lat=p?.lat,lng=p?.lng;
+ if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){frame.hidden=true;frame.removeAttribute('src');return;}
+ const lonSpan=Math.min(0.35,0.055/Math.max(0.2,Math.cos(lat*Math.PI/180)));
+ const params=new URLSearchParams({
+  bbox:[Math.max(-180,lng-lonSpan),Math.max(-85,lat-0.045),Math.min(180,lng+lonSpan),Math.min(85,lat+0.045)].map(v=>v.toFixed(5)).join(','),
+  layer:'mapnik',marker:lat+','+lng
+ });
+ const url='https://www.openstreetmap.org/export/embed.html?'+params;
+ if(frame.getAttribute('src')!==url)frame.src=url;
+ frame.hidden=false;
+}
