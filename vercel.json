@@ -1,6 +1,7 @@
 {
   "routes": [
     { "src": "/for-mikaela", "dest": "/for-mikaela.html" },
+    { "src": "/asia2027", "dest": "/asia2027.html" },
     { "src": "/italy2026", "dest": "/italy2026.html" },
     { "src": "/italy2026live", "dest": "/italy2026live.html" },
     { "src": "/worldcup", "dest": "/worldcup.html" },

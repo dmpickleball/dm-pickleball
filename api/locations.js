@@ -14,6 +14,17 @@ function verifyAdminToken(token) {
 }
 
 export default async function handler(req, res) {
+  // Share a function slot with the private travel API on Vercel Hobby.
+  // Handle it before the existing CORS/public location routes.
+  const travelAction = req.query?.action;
+  if (typeof travelAction === 'string' && travelAction.startsWith('asia-')) {
+    const [{ handleAsiaTrip }, { google }] = await Promise.all([
+      import('../lib/asia-trip.mjs'), import('googleapis')
+    ]);
+    const allowed = (process.env.ASIA_2027_ALLOWED_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    return handleAsiaTrip(req, res, travelAction, allowed, new google.auth.OAuth2());
+  }
+
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,x-admin-token');
   if (req.method === 'OPTIONS') return res.status(200).end();
